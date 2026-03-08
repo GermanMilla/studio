@@ -1,0 +1,16 @@
+{
+  "placeholderImages": [
+    {
+      "id": "hero-finance",
+      "description": "Financial planning dashboard illustration",
+      "imageUrl": "https://picsum.photos/seed/finance1/1200/800",
+      "imageHint": "finance dashboard"
+    },
+    {
+      "id": "avatar-user",
+      "description": "User profile placeholder",
+      "imageUrl": "https://picsum.photos/seed/user1/200/200",
+      "imageHint": "profile avatar"
+    }
+  ]
+}
