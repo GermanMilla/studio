@@ -1,0 +1,109 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**
+     * FinaChat AI Security Rules
+     * 
+     * Core Philosophy:
+     * This ruleset implements a strict user-ownership model. Every piece of data in the 
+     * system is tied to a specific user and is organized within that user's private 
+     * data tree. Access is restricted exclusively to the authenticated owner.
+     * 
+     * Data Structure:
+     * All data is organized hierarchically under the `/users/{userId}` path. 
+     * - `/users/{userId}`: The root user profile.
+     * - `/users/{userId}/budgetCategories/{id}`: User-defined budget categories.
+     * - `/users/{userId}/transactions/{id}`: Financial transaction records.
+     * 
+     * Key Security Decisions:
+     * 1. Strict Owner-Only Access: There is no public data and no shared data. 
+     *    A user can only read or write documents where the path's {userId} matches 
+     *    their authenticated UID.
+     * 2. Denormalization for Authorization: Sub-documents (Categories and Transactions) 
+     *    contain a `userId` field that must match the path's `{userId}` segment. 
+     *    This ensures path consistency and simplifies rule evaluation.
+     * 3. Prototyping Flexibility: While ownership and relational integrity (userId/id) 
+     *    are strictly enforced, the specific data types and internal schema of 
+     *    descriptions, amounts, and names are not validated to allow for rapid iteration.
+     * 4. Immutable Identity: Relational fields like `userId` or the profile `id` 
+     *    are immutable once a document is created.
+     */
+
+    // --- Global Helper Functions ---
+
+    /** @description Checks if the request is made by an authenticated user. */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /** @description Verifies that the authenticated user's UID matches the provided userId. */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /** @description Combines ownership check with a check for document existence for updates and deletes. */
+    function isExistingOwner(userId) {
+      return resource != null && isOwner(userId);
+    }
+
+    // --- Collection Rules ---
+
+    /**
+     * @description Rules for the UserProfile entity. Enforces that a user can only manage their own profile.
+     * @path /users/{userId}
+     * @allow (get) If the requester's UID matches {userId}.
+     * @deny (create) If the data.id field does not match the {userId} path parameter.
+     * @principle Restricts access to a user's own root identity and enforces path-to-data consistency.
+     */
+    match /users/{userId} {
+      allow get, list: if isOwner(userId);
+      
+      allow create: if isOwner(userId) 
+                    && request.resource.data.id == userId;
+      
+      allow update: if isExistingOwner(userId) 
+                    && request.resource.data.id == resource.data.id;
+      
+      allow delete: if isExistingOwner(userId);
+
+      /**
+       * @description Rules for BudgetCategory entities. Nested under the owner's user document.
+       * @path /users/{userId}/budgetCategories/{budgetCategoryId}
+       * @allow (list) If the authenticated user is the owner of the parent /users/{userId} path.
+       * @deny (update) If the request attempts to change the userId field.
+       * @principle Implements a secure user-scoped subcollection with denormalized ownership validation.
+       */
+      match /budgetCategories/{budgetCategoryId} {
+        allow get, list: if isOwner(userId);
+        
+        allow create: if isOwner(userId) 
+                      && request.resource.data.userId == userId;
+        
+        allow update: if isExistingOwner(userId) 
+                      && request.resource.data.userId == resource.data.userId;
+        
+        allow delete: if isExistingOwner(userId);
+      }
+
+      /**
+       * @description Rules for Transaction entities. Nested under the owner's user document.
+       * @path /users/{userId}/transactions/{transactionId}
+       * @allow (create) If the user is authenticated and the userId in the data matches the path.
+       * @deny (delete) If the requester is not the user identified in the path.
+       * @principle Ensures financial transactions remain private to the owner and prevents data cross-linking.
+       */
+      match /transactions/{transactionId} {
+        allow get, list: if isOwner(userId);
+        
+        allow create: if isOwner(userId) 
+                      && request.resource.data.userId == userId;
+        
+        allow update: if isExistingOwner(userId) 
+                      && request.resource.data.userId == resource.data.userId;
+        
+        allow delete: if isExistingOwner(userId);
+      }
+    }
+  }
+}

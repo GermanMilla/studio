@@ -1,0 +1,216 @@
+{
+  "entities": {
+    "UserProfile": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "UserProfile",
+      "type": "object",
+      "description": "Represents a user's profile and serves as the central identity for their financial data in FinaChat AI. Linked to an external Google SSO account.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the UserProfile entity."
+        },
+        "googleId": {
+          "type": "string",
+          "description": "Unique identifier provided by the Google SSO system for the user. Used to link the app's profile to the external authentication."
+        },
+        "email": {
+          "type": "string",
+          "description": "User's email address, typically obtained from Google SSO.",
+          "format": "email"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User's display name, typically obtained from Google SSO."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the user profile was first created.",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the user profile was last updated.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "googleId",
+        "email",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BudgetCategory": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "BudgetCategory",
+      "type": "object",
+      "description": "Defines a customizable financial category, such as 'Groceries' or 'Salary', for a user's budget tracking.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the BudgetCategory entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile this category belongs to. (Relationship: UserProfile 1:N BudgetCategory)"
+        },
+        "name": {
+          "type": "string",
+          "description": "The human-readable name of the budget category (e.g., 'Rent', 'Utilities', 'Freelance Income')."
+        },
+        "type": {
+          "type": "string",
+          "description": "The nature of the category, either 'income' or 'expense'."
+        },
+        "budgetedAmount": {
+          "type": "number",
+          "description": "The target monetary amount allocated for this category within a specific budget period. Can be null if no budget is set or for flexible income."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the budget category was created.",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the budget category was last updated.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "name",
+        "type",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Transaction",
+      "type": "object",
+      "description": "Records individual financial events, either income or expense, linked to a specific budget category.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Transaction entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile who recorded this transaction. (Relationship: UserProfile 1:N Transaction)"
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Reference to the BudgetCategory this transaction belongs to. (Relationship: BudgetCategory 1:N Transaction)"
+        },
+        "amount": {
+          "type": "number",
+          "description": "The monetary value of the transaction. Always positive; its effect (income or expense) is determined by the 'type' property."
+        },
+        "type": {
+          "type": "string",
+          "description": "The type of financial transaction, either 'income' or 'expense'."
+        },
+        "description": {
+          "type": "string",
+          "description": "A brief description or memo for the transaction (e.g., 'Monthly rent payment', 'Grocery shopping at Walmart')."
+        },
+        "transactionDate": {
+          "type": "string",
+          "description": "The specific date and time when the transaction actually occurred.",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the transaction record was created in the system.",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the transaction record was last updated.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "categoryId",
+        "amount",
+        "type",
+        "transactionDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "UserProfile",
+          "schema": {
+            "$ref": "#/backend/entities/UserProfile"
+          },
+          "description": "Stores individual user profiles. The document ID (`{userId}`) must match the authenticated user's UID. Access is strictly limited to the owner of the profile, enforced by `request.auth.uid == userId`.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user, matching `request.auth.uid`."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/budgetCategories/{budgetCategoryId}",
+        "definition": {
+          "entityName": "BudgetCategory",
+          "schema": {
+            "$ref": "#/backend/entities/BudgetCategory"
+          },
+          "description": "Stores budget categories defined by a specific user. Includes denormalized 'userId' for authorization independence, ensuring `request.auth.uid == userId` for all operations. This enables secure and efficient list queries for a user's categories.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user who owns this budget category."
+            },
+            {
+              "name": "budgetCategoryId",
+              "description": "The unique identifier for the budget category."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/transactions/{transactionId}",
+        "definition": {
+          "entityName": "Transaction",
+          "schema": {
+            "$ref": "#/backend/entities/Transaction"
+          },
+          "description": "Records individual financial transactions for a specific user. Includes denormalized 'userId' for authorization independence, ensuring `request.auth.uid == userId` for all operations. The 'categoryId' refers to a BudgetCategory, whose integrity is expected to be managed by client-side logic or Cloud Functions to avoid security rule dependencies. This structure supports secure and efficient list queries for a user's transactions.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user who recorded this transaction."
+            },
+            {
+              "name": "transactionId",
+              "description": "The unique identifier for the transaction record."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore data structure is designed to be highly secure, scalable, and debuggable, adhering strictly to the core design principles and mandates. All user-specific data is organized under a top-level `/users/{userId}` collection, which inherently provides strong ownership-based security. User profiles are stored at `/users/{userId}`, where the document ID (`{userId}`) directly corresponds to the authenticated user's UID (`request.auth.uid`).\n\nAuthorization Independence is achieved by ensuring that all subcollection documents (`BudgetCategory` and `Transaction`) explicitly include the `userId` field. This denormalization means that security rules for these documents do not need to perform `get()` operations on parent documents to determine ownership or permissions. Instead, rules can directly compare `resource.data.userId` with `request.auth.uid`, making them atomic, efficient, and easy to debug. For instance, a `BudgetCategory` document at `/users/{userId}/budgetCategories/{budgetCategoryId}` will contain `userId: '{userId}'` (matching the path segment and `request.auth.uid`), allowing direct authorization checks.\n\nQueryability and Authorization Postulates (QAPs) are fully supported. By structuring data under `/users/{userId}/<subcollection>`, list operations for a user's budget categories or transactions become trivially secure and efficient. A query like `db.collection('users').doc(uid).collection('budgetCategories').get()` will only return categories owned by `uid`, and the security rules will enforce that `uid` matches `request.auth.uid` for any read/write access. This structural segregation ensures that all documents within a given user's subcollection share the same security posture (owner-only access), simplifying rule logic dramatically."
+  }
+}
