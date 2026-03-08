@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Category, addTransaction } from "@/lib/db";
-import { useAuth } from "@/components/auth-provider";
+import { useUser, useFirestore } from "@/firebase";
 import {
   Form,
   FormControl,
@@ -33,7 +33,8 @@ const formSchema = z.object({
 });
 
 export function TransactionForm({ categories }: { categories: Category[] }) {
-  const { user } = useAuth();
+  const { user } = useUser();
+  const firestore = useFirestore();
   const { toast } = useToast();
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -45,17 +46,17 @@ export function TransactionForm({ categories }: { categories: Category[] }) {
   });
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
-    if (!user) return;
+    if (!user || !firestore) return;
     const cat = categories.find((c) => c.id === values.categoryId);
     if (!cat) return;
 
     try {
-      await addTransaction(user.uid, {
+      addTransaction(firestore, user.uid, {
         amount: Number(values.amount),
         categoryId: values.categoryId,
         description: values.description,
         type: cat.type,
-        date: new Date().toISOString(),
+        transactionDate: new Date().toISOString(),
       });
       form.reset();
       toast({ title: "Transaction added successfully" });

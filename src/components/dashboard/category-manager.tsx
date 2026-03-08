@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Category, addCategory, deleteCategory } from "@/lib/db";
-import { useAuth } from "@/components/auth-provider";
+import { useUser, useFirestore } from "@/firebase";
 import {
   Form,
   FormControl,
@@ -34,7 +34,8 @@ const catSchema = z.object({
 });
 
 export function CategoryManager({ categories }: { categories: Category[] }) {
-  const { user } = useAuth();
+  const { user } = useUser();
+  const firestore = useFirestore();
   const { toast } = useToast();
   const form = useForm<z.infer<typeof catSchema>>({
     resolver: zodResolver(catSchema),
@@ -46,9 +47,9 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
   });
 
   async function onSubmit(values: z.infer<typeof catSchema>) {
-    if (!user) return;
+    if (!user || !firestore) return;
     try {
-      await addCategory(user.uid, {
+      addCategory(firestore, user.uid, {
         name: values.name,
         type: values.type,
         limit: Number(values.limit),
@@ -60,10 +61,10 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
     }
   }
 
-  const handleDelete = async (id: string) => {
-    if (!user) return;
+  const handleDelete = (id: string) => {
+    if (!user || !firestore) return;
     try {
-      await deleteCategory(user.uid, id);
+      deleteCategory(firestore, user.uid, id);
       toast({ title: "Category deleted" });
     } catch (e) {
       toast({ variant: "destructive", title: "Error deleting" });

@@ -1,5 +1,9 @@
-import { db } from "./firebase";
-import { ref, push, set, onValue, off, update, remove } from "firebase/database";
+import { Firestore, collection, doc, serverTimestamp, query, where, orderBy } from 'firebase/firestore';
+import { 
+  addDocumentNonBlocking, 
+  updateDocumentNonBlocking, 
+  deleteDocumentNonBlocking 
+} from '@/firebase/non-blocking-updates';
 
 export type CategoryType = 'income' | 'expense';
 
@@ -8,6 +12,7 @@ export interface Category {
   name: string;
   type: CategoryType;
   limit: number;
+  userId: string;
 }
 
 export interface Transaction {
@@ -15,45 +20,36 @@ export interface Transaction {
   amount: number;
   categoryId: string;
   description: string;
-  date: string;
+  transactionDate: string;
   type: CategoryType;
+  userId: string;
 }
 
-export const dbRef = {
-  categories: (uid: string) => ref(db, `users/${uid}/categories`),
-  transactions: (uid: string) => ref(db, `users/${uid}/transactions`),
-};
-
-export const subscribeToCategories = (uid: string, callback: (data: Category[]) => void) => {
-  const reference = dbRef.categories(uid);
-  onValue(reference, (snapshot) => {
-    const data = snapshot.val();
-    const list = data ? Object.entries(data).map(([id, val]: any) => ({ id, ...val })) : [];
-    callback(list);
+export const addCategory = (firestore: Firestore, uid: string, category: Omit<Category, "id" | "userId">) => {
+  const colRef = collection(firestore, 'users', uid, 'budgetCategories');
+  const id = doc(colRef).id;
+  addDocumentNonBlocking(colRef, {
+    ...category,
+    id,
+    userId: uid,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
   });
-  return () => off(reference);
 };
 
-export const subscribeToTransactions = (uid: string, callback: (data: Transaction[]) => void) => {
-  const reference = dbRef.transactions(uid);
-  onValue(reference, (snapshot) => {
-    const data = snapshot.val();
-    const list = data ? Object.entries(data).map(([id, val]: any) => ({ id, ...val })) : [];
-    callback(list);
+export const deleteCategory = (firestore: Firestore, uid: string, categoryId: string) => {
+  const docRef = doc(firestore, 'users', uid, 'budgetCategories', categoryId);
+  deleteDocumentNonBlocking(docRef);
+};
+
+export const addTransaction = (firestore: Firestore, uid: string, transaction: Omit<Transaction, "id" | "userId">) => {
+  const colRef = collection(firestore, 'users', uid, 'transactions');
+  const id = doc(colRef).id;
+  addDocumentNonBlocking(colRef, {
+    ...transaction,
+    id,
+    userId: uid,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
   });
-  return () => off(reference);
-};
-
-export const addCategory = async (uid: string, category: Omit<Category, "id">) => {
-  const newRef = push(dbRef.categories(uid));
-  await set(newRef, category);
-};
-
-export const deleteCategory = async (uid: string, categoryId: string) => {
-  await remove(ref(db, `users/${uid}/categories/${categoryId}`));
-};
-
-export const addTransaction = async (uid: string, transaction: Omit<Transaction, "id">) => {
-  const newRef = push(dbRef.transactions(uid));
-  await set(newRef, transaction);
 };

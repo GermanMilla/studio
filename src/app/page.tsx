@@ -1,34 +1,59 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useAuth } from "@/components/auth-provider";
+import React from "react";
+import { useUser, useFirestore, useCollection, useMemoFirebase } from "@/firebase";
+import { collection, query, orderBy } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { DashboardOverview } from "@/components/dashboard/overview";
 import { TransactionForm } from "@/components/dashboard/transaction-form";
 import { CategoryManager } from "@/components/dashboard/category-manager";
 import { AiChat } from "@/components/dashboard/ai-chat";
-import { subscribeToCategories, subscribeToTransactions, Category, Transaction } from "@/lib/db";
+import { Category, Transaction } from "@/lib/db";
 import { LogOut, LayoutDashboard, History, Settings, BrainCircuit, Wallet } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Image from "next/image";
+import { GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
 
 export default function Home() {
-  const { user, loading, signIn, logout } = useAuth();
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const { user, isUserLoading, auth } = useUser();
+  const firestore = useFirestore();
 
-  useEffect(() => {
-    if (user) {
-      const unsubCat = subscribeToCategories(user.uid, setCategories);
-      const unsubTrans = subscribeToTransactions(user.uid, setTransactions);
-      return () => {
-        unsubCat();
-        unsubTrans();
-      };
+  const categoriesQuery = useMemoFirebase(() => {
+    if (!firestore || !user) return null;
+    return collection(firestore, 'users', user.uid, 'budgetCategories');
+  }, [firestore, user]);
+
+  const transactionsQuery = useMemoFirebase(() => {
+    if (!firestore || !user) return null;
+    return query(
+      collection(firestore, 'users', user.uid, 'transactions'),
+      orderBy('transactionDate', 'desc')
+    );
+  }, [firestore, user]);
+
+  const { data: categories } = useCollection<Category>(categoriesQuery);
+  const { data: transactions } = useCollection<Transaction>(transactionsQuery);
+
+  const handleSignIn = async () => {
+    if (!auth) return;
+    const provider = new GoogleAuthProvider();
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (error) {
+      console.error("Login failed", error);
     }
-  }, [user]);
+  };
 
-  if (loading) {
+  const handleLogout = async () => {
+    if (!auth) return;
+    try {
+      await signOut(auth);
+    } catch (error) {
+      console.error("Logout failed", error);
+    }
+  };
+
+  if (isUserLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
@@ -53,7 +78,7 @@ export default function Home() {
               Organize your budget, track every transaction, and get personalized financial advice from our advanced AI advisor. All in one secure place.
             </p>
             <div className="flex gap-4">
-              <Button onClick={signIn} size="lg" className="bg-accent hover:bg-accent/90 px-8 text-lg rounded-full">
+              <Button onClick={handleSignIn} size="lg" className="bg-accent hover:bg-accent/90 px-8 text-lg rounded-full">
                 Get Started with Google
               </Button>
             </div>
@@ -74,7 +99,6 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
       <header className="sticky top-0 z-50 w-full border-b bg-white/80 backdrop-blur-md">
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2 font-bold text-xl text-primary">
@@ -86,7 +110,7 @@ export default function Home() {
               <span className="text-sm font-medium">{user.displayName}</span>
               <span className="text-xs text-muted-foreground">{user.email}</span>
             </div>
-            <Button variant="ghost" size="icon" onClick={logout} title="Logout">
+            <Button variant="ghost" size="icon" onClick={handleLogout} title="Logout">
               <LogOut className="h-5 w-5 text-muted-foreground" />
             </Button>
           </div>
@@ -118,18 +142,18 @@ export default function Home() {
                 <History className="h-5 w-5 text-primary" />
                 Log Transaction
               </h2>
-              <TransactionForm categories={categories} />
+              <TransactionForm categories={categories || []} />
             </div>
 
-            <DashboardOverview categories={categories} transactions={transactions} />
+            <DashboardOverview categories={categories || []} transactions={transactions || []} />
           </TabsContent>
 
           <TabsContent value="ai-advisor" className="outline-none">
-            <AiChat categories={categories} transactions={transactions} />
+            <AiChat categories={categories || []} transactions={transactions || []} />
           </TabsContent>
 
           <TabsContent value="settings" className="outline-none">
-            <CategoryManager categories={categories} />
+            <CategoryManager categories={categories || []} />
           </TabsContent>
         </Tabs>
       </main>
