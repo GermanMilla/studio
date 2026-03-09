@@ -37,6 +37,7 @@ export default function Home() {
   const handleSignIn = async () => {
     if (!auth) return;
     const provider = new GoogleAuthProvider();
+    console.log("Signing in with Google...")
     try {
       await signInWithPopup(auth, provider);
     } catch (error) {
